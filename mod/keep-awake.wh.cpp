@@ -1015,6 +1015,7 @@ struct Widget {
     std::wstring tip;
     const Palette* palette = nullptr;
     bool hover = false, fitted = false;
+    bool column = false;  // fitted to a tray that is a column
     // XAML may keep the root after it leaves the tray; its handlers live in this DLL.
     wux::UIElement::PointerEntered_revoker entered;
     wux::UIElement::PointerExited_revoker exited;
@@ -1030,8 +1031,26 @@ void ToggleFromMenu();
 // How the widget and its window sit on the taskbar, kept the same as the brightness and
 // memory-clean add-ons: the widget's height and hover, and where the window opens.
 
-// Height and corners of the tray's own icons, so the hover box lines up with theirs.
+// A tray that stacks its parts in a column, as the taskbar's does at a screen's side.
+bool InColumn(const wux::FrameworkElement& tray) {
+    auto stack = tray.try_as<wuxc::StackPanel>();
+    return stack && stack.Orientation() == wuxc::Orientation::Vertical;
+}
+
+// In a column every add-on's widget is one cell of this, as each memory-clean icon is,
+// whatever the tray's own icons measure there (it changes as the taskbar turns), so the
+// icons stand on one pitch.
+constexpr double kColumnCell = 32;
+
+// In a row, height and corners of the tray's own icons, so the hover box lines up with theirs.
 bool FitToTray(Widget& w, const wuxc::StackPanel& tray) {
+    w.column = InColumn(tray);
+    if (w.column) {
+        w.root.Height(kColumnCell);
+        w.icon.canvas.Margin(wux::Thickness{2, 0, 0, 0});  // the cup's middle, not its handle's
+        return true;
+    }
+    w.icon.canvas.Margin(wux::Thickness{});
     auto icon = FindDescendant(
         tray,
         [](auto& e) {
@@ -1230,8 +1249,10 @@ void PlaceWidgets() {
     for (HWND hwnd : taskbars) {
         auto it = std::ranges::find_if(g_widgets, [&](auto& w) { return w->taskbar == hwnd; });
         if (it != g_widgets.end() && Parent((*it)->root) && (*it)->root.IsLoaded()) {
-            if (!(*it)->fitted)
-                if (auto tray = Parent((*it)->root).try_as<wuxc::StackPanel>()) (*it)->fitted = FitToTray(**it, tray);
+            // Fitted again when the taskbar turned between a row and a column.
+            if (auto tray = Parent((*it)->root).try_as<wuxc::StackPanel>();
+                tray && (!(*it)->fitted || InColumn(tray) != (*it)->column))
+                (*it)->fitted = FitToTray(**it, tray);
             continue;
         }
         auto tray = TrayPanel(hwnd);
