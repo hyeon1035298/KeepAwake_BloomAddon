@@ -312,19 +312,62 @@ std::optional<AccentPair> BloomAccent(const std::wstring& key, const std::wstrin
     return std::nullopt;
 }
 
+// The shell is asked for the folder once (it does not move while explorer runs); an answer
+// that failed is not kept. Taskbar thread.
 std::wstring BloomSettingsPath() {
-    return KnownFolder(FOLDERID_RoamingAppData) + L"\\Bloom\\settings.json";
+    static std::wstring roaming;
+    if (roaming.empty()) roaming = KnownFolder(FOLDERID_RoamingAppData);
+    return roaming + L"\\Bloom\\settings.json";
 }
 
-AccentPair WindowsAccent() {
+std::optional<AccentPair> AskWindowsAccent() {
     try {
         winrt::Windows::UI::ViewManagement::UISettings ui;
         auto argb = [](winrt::Windows::UI::Color c) { return uint32_t(c.A) << 24 | c.R << 16 | c.G << 8 | c.B; };
-        return {argb(ui.GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::AccentLight2)),
-                argb(ui.GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::AccentDark1))};
+        return AccentPair{argb(ui.GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::AccentLight2)),
+                          argb(ui.GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::AccentDark1))};
     } catch (...) {
-        return {0xFFFF7A9E, 0xFFE04E78};
+        return std::nullopt;
     }
+}
+
+// The shades Windows keeps of its accent, as a stamp of it: they change when the accent does.
+struct AccentStamp {
+    BYTE bytes[64];
+    DWORD size = 0;  // 0: not there to read
+    bool operator==(const AccentStamp& o) const { return size == o.size && memcmp(bytes, o.bytes, size) == 0; }
+};
+
+AccentStamp ReadAccentStamp() {
+    AccentStamp stamp;
+    DWORD size = sizeof(stamp.bytes);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent",
+                     L"AccentPalette", RRF_RT_REG_BINARY, nullptr, stamp.bytes, &size) == ERROR_SUCCESS)
+        stamp.size = size;
+    return stamp;
+}
+
+// How long an answer of Windows' stands while its stamp stays the same: with the stamp there
+// to read this only catches a change the stamp would not show, without it this is all that
+// asks again.
+constexpr uint64_t kWindowsAccentMs = 10 * 60 * 1000, kWindowsAccentBlindMs = 30 * 1000;
+
+// The Windows accent, for when Bloom's settings are not there; that is looked at every few
+// seconds (Tick). Asking Windows makes a UISettings, a WinRT object, so the answer is kept
+// and asked for again only once the stamp changed or the time above passed; a failed answer
+// is not kept. Taskbar thread.
+AccentPair WindowsAccent() {
+    static std::optional<AccentPair> known;
+    static AccentStamp seen;
+    static uint64_t askedAt = 0;
+    AccentStamp stamp = ReadAccentStamp();
+    uint64_t now = GetTickCount64();
+    if (known && stamp == seen && now - askedAt < (stamp.size ? kWindowsAccentMs : kWindowsAccentBlindMs))
+        return *known;
+    known = AskWindowsAccent();
+    seen = stamp;
+    askedAt = now;
+    return known.value_or(AccentPair{0xFFFF7A9E, 0xFFE04E78});
 }
 
 AccentPair ReadAccent() {
@@ -349,15 +392,17 @@ bool ApplyAccent(const AccentPair& a) {
     return true;
 }
 
-// Bloom's settings file is looked at again only when its time changed.
+// Bloom's settings file is looked at again only when its time changed. While it is not
+// there the accent is Windows', which WindowsAccent keeps between the looks.
 FILETIME g_bloomSettingsTime{};
 bool RefreshAccent() {
     WIN32_FILE_ATTRIBUTE_DATA data{};
     FILETIME t{};
     if (GetFileAttributesExW(BloomSettingsPath().c_str(), GetFileExInfoStandard, &data)) t = data.ftLastWriteTime;
-    if (!CompareFileTime(&t, &g_bloomSettingsTime) && (t.dwLowDateTime || t.dwHighDateTime)) return false;
+    bool there = t.dwLowDateTime || t.dwHighDateTime;
+    if (there && !CompareFileTime(&t, &g_bloomSettingsTime)) return false;
     g_bloomSettingsTime = t;
-    return ApplyAccent(ReadAccent());
+    return ApplyAccent(there ? ReadAccent() : WindowsAccent());
 }
 
 struct Look {
@@ -1181,6 +1226,15 @@ void PaintWidgets(bool force) {
     for (auto& w : g_widgets) PaintWidget(*w, force);
 }
 
+// The mouse came over the widget or left it: only the fill behind the cup changes. The cup
+// is drawn again, with new brushes, only if it is no longer what was drawn (PaintWidget
+// sees to that and to the tooltip's time).
+void HoverWidget(Widget& w, bool hover) {
+    w.hover = hover;
+    w.root.Background(Brush(hover ? TrayHover(w.root) : 0));
+    PaintWidget(w, false);
+}
+
 std::unique_ptr<Widget> BuildWidget(HWND taskbar) {
     auto w = std::make_unique<Widget>();
     w->taskbar = taskbar;
@@ -1196,14 +1250,8 @@ std::unique_ptr<Widget> BuildWidget(HWND taskbar) {
     w->icon.canvas.VerticalAlignment(wux::VerticalAlignment::Center);
     w->root.Children().Append(w->icon.canvas);
     Widget* raw = w.get();
-    w->entered = w->root.PointerEntered(winrt::auto_revoke, [raw](auto&&, auto&&) {
-        raw->hover = true;
-        PaintWidget(*raw, true);
-    });
-    w->exited = w->root.PointerExited(winrt::auto_revoke, [raw](auto&&, auto&&) {
-        raw->hover = false;
-        PaintWidget(*raw, true);
-    });
+    w->entered = w->root.PointerEntered(winrt::auto_revoke, [raw](auto&&, auto&&) { HoverWidget(*raw, true); });
+    w->exited = w->root.PointerExited(winrt::auto_revoke, [raw](auto&&, auto&&) { HoverWidget(*raw, false); });
     w->tapped = w->root.Tapped(winrt::auto_revoke, [raw](auto&&, wux::Input::TappedRoutedEventArgs const& args) {
         args.Handled(true);
         TogglePanel(*raw);
@@ -1925,15 +1973,45 @@ void ToggleFromMenu() {
 // The ticker, the tick that keeps the widget in place, start and stop
 // ============================================================================
 
-// Once a second while on: the time left in the tooltip and the open window.
+// While on for a set time: the time left in the open window, which counts seconds, and in
+// the tooltip, which counts minutes. So the ticker runs once a second only while the window
+// is open; with it closed each tick is set for the moment the tooltip's minute changes.
 winrt::Windows::System::DispatcherQueueTimer g_ticker{nullptr};
 winrt::Windows::System::DispatcherQueueTimer g_timer{nullptr};
 winrt::Windows::System::DispatcherQueueTimer::Tick_revoker g_tickerTick, g_timerTick;
+bool g_tickerEachSecond = false;  // the ticker is set to repeat each second
 
+// Milliseconds until the tooltip's time reads differently (Duration): just past the next
+// whole minute left, or the end when that comes first. With no time left the session is
+// about to be turned off (OnTimeUp), and the ticker idles at a second as it used to.
+int64_t UntilNextMinute() {
+    int64_t left = Left();
+    if (left <= 0) return 1000;
+    int64_t rem = left % 60000;
+    return rem == 0 ? std::min<int64_t>(60000, left) : std::min(rem + 1, left);
+}
+
+// Called whenever the session or the window changed, and after each tick set for a minute.
 void UpdateTicker() {
     if (!g_ticker) return;
-    if (g_s.on && g_s.deadline) g_ticker.Start();
-    else g_ticker.Stop();
+    if (!(g_s.on && g_s.deadline)) {
+        g_ticker.Stop();
+        g_tickerEachSecond = false;
+        return;
+    }
+    if (g_panel) {
+        if (!g_tickerEachSecond) {
+            g_ticker.Stop();
+            g_ticker.Interval(std::chrono::seconds(1));
+            g_tickerEachSecond = true;
+        }
+        g_ticker.Start();
+        return;
+    }
+    g_tickerEachSecond = false;
+    g_ticker.Stop();
+    g_ticker.Interval(std::chrono::milliseconds(UntilNextMinute()));
+    g_ticker.Start();
 }
 
 void Tick() {
@@ -1963,6 +2041,7 @@ void Start() {
         if (g_unloading) return;
         PaintWidgets();
         RefreshTime();
+        if (!g_tickerEachSecond) UpdateTicker();  // for the next minute
     });
     if (g_s.on) Apply();
     PlaceWidgets();
