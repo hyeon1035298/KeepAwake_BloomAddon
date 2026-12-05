@@ -418,13 +418,14 @@ struct DewInk {
     uint32_t onAccent;                   // what is drawn on the accent itself (OnAccent)
     uint32_t castWide, castFoot;         // the window's shadows: the wide one under it, the short one at its foot
     uint32_t ground;                     // the window where there is no glass to see through
+    uint32_t knobOn;                     // the knob of a switch that is on (KnobOn)
 };
 DewInk kDewInkDark{0x8C040408, 0x3DFFFFFF, 0x12FFFFFF, 0x0AFFFFFF, 0x12FFFFFF, 0x1CFFFFFF, 0x12FFFFFF,
                    0x30FFFFFF, 0x3D040408, 0x2E040408, 0x33FFFFFF, 0xFFF4F4F5, 0x4D040408, 0x2EFFFFFF,
-                   0x1F040408, 0xFFCB3967, 0xFF18181B, 0x80060414, 0x4D060414, 0xFF202025};
+                   0x1F040408, 0xFFCB3967, 0xFF18181B, 0x80060414, 0x4D060414, 0xFF202025, 0xFFF4F4F5};
 DewInk kDewInkLight{0x21111111, 0xF0F8F8F8, 0x80F8F8F8, 0x4DF8F8F8, 0x94FAFAFA, 0xE6FAFAFA, 0x11111111,
                     0xFFFAFAFA, 0x17040408, 0x2E040408, 0x26111111, 0xFFFAFAFA, 0x4D040408, 0x33FAFAFA,
-                    0x1A040408, 0xFFCB3967, 0xFFFAFAFA, 0x3828183C, 0x1F28183C, 0xFFE6E6EB};
+                    0x1A040408, 0xFFCB3967, 0xFFFAFAFA, 0x3828183C, 0x1F28183C, 0xFFE6E6EB, 0xFFFAFAFA};
 
 const DewInk& DewOf(const Palette& c) {
     return &c == &kDewLight ? kDewInkLight : kDewInkDark;
@@ -444,6 +445,10 @@ struct DewCast {
     double down, blur;
 };
 constexpr DewCast kDewWide{28, 70}, kDewFoot{2, 8};
+// How far the shadows' window reaches past the glass, in the wide one's blurs. At one blur the
+// wide shadow still darkens white by about 3 levels, a straight cut that shows; here it is
+// under half a level.
+constexpr double kDewReach = 1.35;
 
 // The lightest colour drawn (pure white glares) and the deep ink: the words on a chosen chip,
 // and the pair OnAccent picks from.
@@ -560,6 +565,13 @@ uint32_t OnAccent(uint32_t accent, bool dark) {
     return own >= 3 || own >= Contrast(other, accent) ? ink : other;
 }
 
+// The knob of a switch that is on: the light knob, or where the accent is too close to it to
+// show it (gray, a pale colour of one's own: under kSelectionStandOut) the ink drawn on the
+// accent, as Bloom's own switch does.
+uint32_t KnobOn(const DewInk& d, uint32_t accent) {
+    return Contrast(d.knob, accent) >= kSelectionStandOut ? d.knob : d.onAccent;
+}
+
 // The chosen fill comes from the light theme's accent in both themes, so a chip is the same
 // colour in each and the dark theme's paler accent does not wash it out.
 void ApplyDewAccent(uint32_t dark, uint32_t light) {
@@ -567,6 +579,8 @@ void ApplyDewAccent(uint32_t dark, uint32_t light) {
     kDewInkLight.sel = SelectionShade(light, false);
     kDewInkDark.onAccent = OnAccent(dark, true);
     kDewInkLight.onAccent = OnAccent(light, false);
+    kDewInkDark.knobOn = KnobOn(kDewInkDark, dark);
+    kDewInkLight.knobOn = KnobOn(kDewInkLight, light);
 }
 
 // Puts the accent into the palettes of both styles; true when it changed.
@@ -2030,6 +2044,7 @@ Choice MakeChoice(ChoiceLook look, const std::vector<std::wstring>& names, int o
 }
 
 // ---- the switch: a capsule, in the accent while on, with a light knob ---------------------
+// On an accent too close to the knob, the knob takes the accent's ink (knobOn).
 
 wuxc::Border MakeDewSwitch(bool on, std::function<void(bool)> changed) {
     const Palette& c = *g_c;
@@ -2046,7 +2061,6 @@ wuxc::Border MakeDewSwitch(bool on, std::function<void(bool)> changed) {
         canvas.Children().Append(*e);
     }
     shade.Fill(Brush(d.knobShade));
-    knob.Fill(Brush(d.knob));
     wuxc::Canvas::SetTop(shade, kGap + 1);
     wuxc::Canvas::SetTop(knob, kGap);
     track.Child(canvas);
@@ -2054,6 +2068,7 @@ wuxc::Border MakeDewSwitch(bool on, std::function<void(bool)> changed) {
     auto paint = [track, shade, knob, state, cp = &c, dp = &d] {
         double left = *state ? kWidth - kKnob - kGap : kGap;
         track.Background(Brush(*state ? cp->accent : dp->off));
+        knob.Fill(Brush(*state ? dp->knobOn : dp->knob));
         wuxc::Canvas::SetLeft(shade, left);
         wuxc::Canvas::SetLeft(knob, left);
     };
@@ -2219,10 +2234,11 @@ private:
     // as the blur of the distance to the rounded box.
     void Draw(const RECT& r) {
         LONG width = r.right - r.left, height = r.bottom - r.top;
-        // Their reach on each side: as far as the wide one fades, and no further than the
+        // Their reach on each side: kDewReach of the wide one's blur, and no further than the
         // monitor's edge, so they do not lie on the next monitor.
-        RECT room{std::lround(kDewWide.blur * scale), std::lround((kDewWide.blur - kDewWide.down) * scale),
-                  std::lround(kDewWide.blur * scale), std::lround((kDewWide.blur + kDewWide.down) * scale)};
+        double reach = kDewWide.blur * kDewReach;
+        RECT room{std::lround(reach * scale), std::lround((reach - kDewWide.down) * scale), std::lround(reach * scale),
+                  std::lround((reach + kDewWide.down) * scale)};
         MONITORINFO mi{sizeof(mi)};
         if (GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &mi)) {
             room.left = std::clamp(r.left - mi.rcMonitor.left, 0L, room.left);
