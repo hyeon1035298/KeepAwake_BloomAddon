@@ -13,6 +13,8 @@
 // Source code is published under The GNU General Public License v3.0.
 // Third-party sources and licenses: THIRD_PARTY.md in the repository root.
 
+// Windhawk reads the readme and the settings below line by line (the settings as YAML): never rewrapped.
+// clang-format off
 // ==WindhawkModReadme==
 /*
 # Coffee
@@ -69,6 +71,7 @@ restarts, a running session carries on with the time it had left.
   $name: 모양
 */
 // ==/WindhawkModSettings==
+// clang-format on
 
 #include <windows.h>
 
