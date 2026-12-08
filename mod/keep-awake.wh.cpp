@@ -2,7 +2,7 @@
 // @id              keep-awake
 // @name            Coffee
 // @description     A coffee cup next to the taskbar clock keeps the computer and the screen awake
-// @version         0.1.5
+// @version         0.1.6
 // @author          Hyeon
 // @include         explorer.exe
 // @architecture    x86-64
@@ -1136,6 +1136,8 @@ void RestoreState() {
     int64_t until = int64_t(o->GetNamedNumber(L"until", 0));
     int64_t now = NowUnixMs();
     if (until && until <= now + 1000) return;
+    // A hand-edited file cannot keep the PC awake past the longest choice.
+    until = std::min(until, now + int64_t(kMaxMinutes) * 60000);
     g_s.on = true;
     g_s.display = o->GetNamedBoolean(L"display", g_config.display);
     g_s.minutes = std::clamp(int(o->GetNamedNumber(L"minutes", 0)), 0, kMaxMinutes);
