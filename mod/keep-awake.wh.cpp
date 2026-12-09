@@ -218,6 +218,20 @@ int64_t BootUnixMs() {
     return NowUnixMs() - int64_t(GetTickCount64());
 }
 
+// The sign-in Explorer runs in: the same when Explorer restarts, new at every sign-in. A
+// shutdown that Fast Startup turns into a hibernation keeps the boot's clock going, so the
+// boot alone cannot tell it from a restart; the sign-in after it can. 0 when unreadable.
+uint64_t LogonId() {
+    HANDLE token;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return 0;
+    TOKEN_STATISTICS stats{};
+    DWORD size = 0;
+    bool read = GetTokenInformation(token, TokenStatistics, &stats, sizeof(stats), &size);
+    CloseHandle(token);
+    if (!read) return 0;
+    return (uint64_t(uint32_t(stats.AuthenticationId.HighPart)) << 32) | stats.AuthenticationId.LowPart;
+}
+
 // ============================================================================
 // Settings, as Bloom sets them (values.json, read through the runtime)
 // ============================================================================
@@ -1135,6 +1149,7 @@ void SaveState() {
     obj.SetNamedValue(L"minutes", wdj::JsonValue::CreateNumberValue(g_s.minutes));
     obj.SetNamedValue(L"until", wdj::JsonValue::CreateNumberValue(double(g_s.on ? g_s.untilUnixMs : 0)));
     obj.SetNamedValue(L"boot", wdj::JsonValue::CreateNumberValue(double(BootUnixMs())));
+    obj.SetNamedValue(L"logon", wdj::JsonValue::CreateNumberValue(double(LogonId())));
     SHCreateDirectoryExW(nullptr, DataDir().c_str(), nullptr);
     if (!WriteText(StatePath(), std::wstring(obj.Stringify()))) Wh_Log(L"state not written: %u", GetLastError());
 }
@@ -1195,12 +1210,16 @@ int64_t Left() {
 }
 
 // A session running when Explorer went away carries on for the time it had left, in the
-// same boot only.
+// same boot and sign-in only. A file that names no sign-in, or a sign-in that cannot be
+// read now, goes by the boot alone.
 void RestoreState() {
     auto o = ParseObject(ReadText(StatePath()));
     if (!o || !o->GetNamedBoolean(L"on", false)) return;
     int64_t boot = int64_t(o->GetNamedNumber(L"boot", 0));
     if (std::llabs(boot - BootUnixMs()) > 120000) return;
+    double logon = o->GetNamedNumber(L"logon", 0);
+    uint64_t current = LogonId();
+    if (logon && current && logon != double(current)) return;
     int64_t until = int64_t(o->GetNamedNumber(L"until", 0));
     int64_t now = NowUnixMs();
     if (until && until <= now + 1000) return;
