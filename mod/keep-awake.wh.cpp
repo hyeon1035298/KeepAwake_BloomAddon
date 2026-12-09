@@ -205,6 +205,29 @@ std::optional<wdj::JsonObject> ParseObject(const std::optional<std::wstring>& te
     return object;
 }
 
+// A value of another type (a file edited by hand) reads as `fallback`, as a missing one does:
+// GetNamedNumber, GetNamedBoolean and GetNamedString throw on it.
+double PrefNumber(const wdj::JsonObject& obj, PCWSTR name, double fallback) {
+    auto value = obj.TryLookup(name);
+    return value && value.ValueType() == wdj::JsonValueType::Number ? value.GetNumber() : fallback;
+}
+bool PrefBool(const wdj::JsonObject& obj, PCWSTR name, bool fallback) {
+    auto value = obj.TryLookup(name);
+    return value && value.ValueType() == wdj::JsonValueType::Boolean ? value.GetBoolean() : fallback;
+}
+std::wstring PrefString(const wdj::JsonObject& obj, PCWSTR name, PCWSTR fallback) {
+    auto value = obj.TryLookup(name);
+    return value && value.ValueType() == wdj::JsonValueType::String ? std::wstring(value.GetString())
+                                                                    : std::wstring(fallback);
+}
+// A number held to lo..hi before it becomes an integer, which one beyond the integer's range
+// would not survive; NaN reads as `fallback`. lo and hi stay within ±2^53, which a double
+// holds exactly.
+int64_t PrefInt(const wdj::JsonObject& obj, PCWSTR name, int64_t fallback, int64_t lo, int64_t hi) {
+    double value = PrefNumber(obj, name, double(fallback));
+    return std::isnan(value) ? fallback : int64_t(std::clamp(value, double(lo), double(hi)));
+}
+
 // Milliseconds since 1970 (UTC) on the wall clock.
 int64_t NowUnixMs() {
     FILETIME ft;
@@ -400,8 +423,8 @@ AccentPair ReadAccent() {
         if (!s.empty() && s[0] == 0xFEFF) s.erase(0, 1);
         wdj::JsonObject o{nullptr};
         if (wdj::JsonObject::TryParse(s, o)) {
-            auto key = std::wstring(o.GetNamedString(L"accent", L"rose"));
-            auto custom = std::wstring(o.GetNamedString(L"accentCustom", L""));
+            auto key = PrefString(o, L"accent", L"rose");
+            auto custom = PrefString(o, L"accentCustom", L"");
             return BloomAccent(key, custom).value_or(AccentPair{0xFFFF7A9E, 0xFFE04E78});
         }
     }
@@ -1214,20 +1237,21 @@ int64_t Left() {
 // read now, goes by the boot alone.
 void RestoreState() {
     auto o = ParseObject(ReadText(StatePath()));
-    if (!o || !o->GetNamedBoolean(L"on", false)) return;
-    int64_t boot = int64_t(o->GetNamedNumber(L"boot", 0));
+    if (!o || !PrefBool(*o, L"on", false)) return;
+    constexpr int64_t kFar = int64_t(1) << 53;  // milliseconds far past any time read here
+    int64_t boot = PrefInt(*o, L"boot", 0, -kFar, kFar);
     if (std::llabs(boot - BootUnixMs()) > 120000) return;
-    double logon = o->GetNamedNumber(L"logon", 0);
+    double logon = PrefNumber(*o, L"logon", 0);
     uint64_t current = LogonId();
     if (logon && current && logon != double(current)) return;
-    int64_t until = int64_t(o->GetNamedNumber(L"until", 0));
+    int64_t until = PrefInt(*o, L"until", 0, -kFar, kFar);
     int64_t now = NowUnixMs();
     if (until && until <= now + 1000) return;
     // A hand-edited file cannot keep the PC awake past the longest choice.
     until = std::min(until, now + int64_t(kMaxMinutes) * 60000);
     g_s.on = true;
-    g_s.display = o->GetNamedBoolean(L"display", g_config.display);
-    g_s.minutes = std::clamp(int(o->GetNamedNumber(L"minutes", 0)), 0, kMaxMinutes);
+    g_s.display = PrefBool(*o, L"display", g_config.display);
+    g_s.minutes = int(PrefInt(*o, L"minutes", 0, 0, kMaxMinutes));
     g_s.untilUnixMs = until;
     g_s.deadline = until ? GetTickCount64() + uint64_t(until - now) : 0;
     g_s.id++;
