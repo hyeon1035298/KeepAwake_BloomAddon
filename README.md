@@ -2,12 +2,12 @@
 
 [한국어](README.ko.md)
 
-An add-on for the [Bloom](https://github.com/hyeon1035298/Bloom) launcher that keeps the computer awake from the Windows 11 taskbar. A coffee cup sits next to the clock: right-click it and the computer stays awake, right-click again and it may sleep. While it is on, the cup is filled with the accent colour picked in Bloom.
+An add-on for the [Bloom](https://github.com/hyeon1035298/Bloom) launcher that keeps the computer awake from the Windows 11 taskbar. A coffee cup sits next to the clock. Right-click it and the computer stays awake, right-click again and it may sleep. While it is on, the cup is filled with the accent colour picked in Bloom.
 
 - Right-click the cup to turn it on or off at once
 - Click it for a small window: until turned off, 30 minutes, 1 hour, 2 hours, or a number of minutes
 - Keep the screen on too, or keep only the system awake and let the screen turn off as usual
-- The time left shows in the cup's tooltip and in the window
+- The time left and the time it ends show in the window, and the time left shows in the cup's tooltip
 - After Explorer restarts, a running session carries on with the time it had left
 
 It works on the stock Windows 11 taskbar and on [PillTaskbar](https://github.com/hyeon1035298/PillTaskbar_BloomAddon) alike, and does not need PillTaskbar. With the Monitor Brightness and Memory Clean add-ons the row reads coffee, brightness, RAM, clock, and only one of their windows is open at a time. While the screen is kept on, Monitor Brightness does not dim it when idle.
@@ -44,7 +44,7 @@ In Bloom, Settings › Add-ons › Coffee:
 - **Default time**: how long a right-click keeps it on: until turned off (the default), 30 minutes, 1 hour, 2 hours or custom.
 - **Custom time**: the minutes for a custom default time (45 to start with), and where the window's custom field starts.
 
-The window's picks apply to the session they start; the next right-click starts from these settings again. The light or dark look follows Bloom's theme, the window's glass follows Bloom's glass effect, and the colour of the cup and the switches follows Bloom's accent (read from Bloom's settings; without Bloom, the Windows accent).
+The window's picks apply to the session they start, and the next right-click starts from these settings again. The light or dark look follows Bloom's, the shape of the window follows Bloom's theme (Default or Glass), the window's glass follows Bloom's glass effect, and the colour of the cup and the switches follows Bloom's accent (read from Bloom's settings, or the Windows accent without Bloom).
 
 ## Build from source
 
