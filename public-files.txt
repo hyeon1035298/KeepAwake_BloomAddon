@@ -9,7 +9,11 @@ THIRD_PARTY.md                   sources, credits and the runtime's libraries, s
 addon.conf                       the add-on's names, version and manifest fields
 settings.schema.json             the settings Bloom shows and sets, shipped in the zip
 mod/keep-awake.wh.cpp            the mod: taskbar widget, window, awake thread
+mod/awake_time.h                 the times the window and the taskbar show
 tools/finish-bundle.py           adds the schema to the bundle's addon.json
+tools/time-check.cpp             checks the times of mod/awake_time.h
+tools/time-check.sh              builds and runs time-check, here and in CI
+tools/panel-scenes.cpp           made-up states for PillTaskbar's picture host
 build.sh                         builds with PillTaskbar_BloomAddon's tools
 public-files.txt                 this list
 .github/workflows/build.yml      CI build and release zip
