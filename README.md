@@ -10,7 +10,7 @@ An add-on for the [Bloom](https://github.com/hyeon1035298/Bloom) launcher that k
 - The time left and the time it ends show in the window, and the time left shows in the cup's tooltip
 - Restarting File Explorer does not end a running session
 
-On [PillTaskbar](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)'s standalone taskbar, the icon sits next to the clock. On the Windows taskbar and in PillTaskbar's compatibility mode, it appears in the notification area. If Windows hides it, drag it out of hidden icons next to the clock. PillTaskbar does not need to be on. With the Monitor Brightness and Memory Clean add-ons enabled too, the icons sit side by side next to the clock on the standalone taskbar, and only one window opens at a time. While the screen stays on, Monitor Brightness does not dim it when idle.
+On [PillTaskbar](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)'s standalone taskbar, the icon sits next to the clock. On the Windows taskbar and in PillTaskbar compatibility mode, the icon appears in the notification area beside the clock on its own. If you move it into hidden icons, it stays hidden even after an update. PillTaskbar does not need to be on. With the Monitor Brightness and Memory Clean add-ons enabled too, the icons sit side by side next to the clock on the standalone taskbar, and only one window opens at a time. While the screen stays on, Monitor Brightness does not dim it when idle.
 
 ## How it works
 
