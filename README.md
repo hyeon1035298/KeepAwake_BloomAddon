@@ -2,27 +2,26 @@
 
 [한국어](README.ko.md)
 
-An add-on for the [Bloom](https://github.com/hyeon1035298/Bloom) launcher that keeps the computer awake from the Windows 11 taskbar. A coffee cup sits next to the clock. Right-click it and the computer stays awake, right-click again and it may sleep. While it is on, the cup is filled with the accent colour picked in Bloom.
+An add-on for the [Bloom](https://github.com/hyeon1035298/Bloom) launcher that keeps the PC awake from the Windows 11 taskbar. Right-click the coffee cup to keep it awake, and right-click again to let it sleep. While on, the cup fills with the accent color picked in Bloom.
 
 - Right-click the cup to turn it on or off at once
 - Click it for a small window: until turned off, 30 minutes, 1 hour, 2 hours, or a number of minutes
 - Keep the screen on too, or keep only the system awake and let the screen turn off as usual
 - The time left and the time it ends show in the window, and the time left shows in the cup's tooltip
-- After Explorer restarts, a running session carries on with the time it had left
+- Restarting File Explorer does not end a running session
 
-It works on the stock Windows 11 taskbar and on [PillTaskbar](https://github.com/hyeon1035298/PillTaskbar_BloomAddon) alike, and does not need PillTaskbar. With the Monitor Brightness and Memory Clean add-ons the row reads coffee, brightness, RAM, clock, and only one of their windows is open at a time. While the screen is kept on, Monitor Brightness does not dim it when idle.
+On [PillTaskbar](https://github.com/hyeon1035298/PillTaskbar_BloomAddon)'s standalone taskbar, the icon sits next to the clock. On the Windows taskbar and in PillTaskbar's compatibility mode, it appears in the notification area. If Windows hides it, drag it out of hidden icons next to the clock. PillTaskbar does not need to be on. With the Monitor Brightness and Memory Clean add-ons enabled too, the icons sit side by side next to the clock on the standalone taskbar, and only one window opens at a time. While the screen stays on, Monitor Brightness does not dim it when idle.
 
 ## How it works
 
-The add-on runtime and host from PillTaskbar load the mod in `mod/` into Explorer: the host finds the taskbar function the mod uses to reach the taskbar's XAML, injects a small runtime that provides the Windhawk API the mod uses, and keeps it running. The host itself is a separate small process that Bloom starts.
+The add-on runs as its own program and adds no code to File Explorer. Bloom launches a small host program from PillTaskbar, which starts the add-on and keeps it running.
 
-Inside Explorer the mod adds the cup to the tray and keeps one thread of its own that calls `SetThreadExecutionState` (`ES_CONTINUOUS | ES_SYSTEM_REQUIRED`, plus `ES_DISPLAY_REQUIRED` when the screen stays on). Windows holds such a request only while that thread lives, so it ends with the add-on: turning the add-on off or closing Bloom lets the computer sleep again. The session is written to `%LOCALAPPDATA%\Bloom\addons\keep-awake\awake.json`; when Explorer restarts in the same boot, the mod picks it up again.
+The program runs a dedicated thread that calls `SetThreadExecutionState` (`ES_CONTINUOUS | ES_SYSTEM_REQUIRED`, plus `ES_DISPLAY_REQUIRED` when keeping the screen on). Windows honors the request only while that thread is alive, so turning off the add-on or closing Bloom lets the PC sleep again. The session is saved to `%LOCALAPPDATA%\Bloom\addons\keep-awake\awake.json`, so if the program closes unexpectedly and restarts, it resumes with the remaining time.
 
 ## Requirements
 
 - Windows 11, 64-bit
-- Bloom 0.19.0 or later
-- An internet connection on the first start (see below)
+- Bloom 2.0.0 or later
 
 ## Install
 
@@ -31,10 +30,6 @@ Inside Explorer the mod adds the cup to the tray and keeps one thread of its own
 3. Restart Bloom, open Settings › Add-ons and turn on "Coffee".
 
 Bloom checks every file against the SHA-256 hashes in `addon.json` before it starts the add-on. To remove the add-on, turn it off and delete the folder.
-
-### First start
-
-The mod reaches the taskbar's XAML through internal functions of `taskbar.dll`, so the host needs that DLL's symbols. On the first start, and again after a Windows update changes the DLL, it downloads the matching public symbol file from Microsoft's symbol server and keeps only the offsets. Nothing from Microsoft ships with the add-on.
 
 ## Settings
 
@@ -68,4 +63,4 @@ The add-on is free software under the GNU General Public License, version 3 only
 
 The runtime and host bundle MinHook (BSD-2-Clause) and Zydis (MIT). Credits and license texts are in `THIRD_PARTY.md` and, in the release zip, `THIRD_PARTY_NOTICES.txt`.
 
-This program comes with no warranty. It runs code inside explorer.exe, so use it at your own risk. Windows is a trademark of Microsoft. This project is not affiliated with Microsoft, Raycast or the authors of other keep-awake tools.
+This program comes with no warranty, so use it at your own risk. Windows is a trademark of Microsoft, and this project is not affiliated with Microsoft, Raycast, or the authors of other keep-awake tools.
